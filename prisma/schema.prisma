@@ -1,0 +1,92 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  role         Role     @default(USER)
+  coinBalance  Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  unlocks  Unlock[]
+  payments Payment[]
+}
+
+model Series {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  coverUrl    String?
+  createdAt   DateTime  @default(now())
+  episodes    Episode[]
+}
+
+model Episode {
+  id         String   @id @default(cuid())
+  seriesId   String
+  series     Series   @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  order      Int
+  title      String
+  videoUrl   String
+  isFree     Boolean  @default(false)
+  coinPrice  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  unlocks Unlock[]
+
+  @@unique([seriesId, order])
+}
+
+model Unlock {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episodeId String
+  episode   Episode  @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, episodeId])
+}
+
+model CoinPack {
+  id         String    @id @default(cuid())
+  name       String
+  coins      Int
+  priceCents Int
+  currency   String    @default("usd")
+  active     Boolean   @default(true)
+  payments   Payment[]
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+model Payment {
+  id                    String        @id @default(cuid())
+  userId                String
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coinPackId             String
+  coinPack               CoinPack      @relation(fields: [coinPackId], references: [id])
+  status                PaymentStatus @default(PENDING)
+  stripeCheckoutSession String?       @unique
+  createdAt             DateTime      @default(now())
+}
