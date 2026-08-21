@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+platform-tools/adb*
+platform-tools/fastboot*
+platform-tools/*.dll
+*.log
