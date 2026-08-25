@@ -12,7 +12,7 @@ from PyQt5.QtWidgets import (
     QScrollArea, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from core import adb, fastboot, ports
+from core import adb, fastboot, ports, runner
 from core.data import BRANDS, DIAL_CODES, REBOOT_TARGETS
 from .theme import STYLE
 from .worker import Worker
@@ -26,6 +26,7 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(STYLE)
         self._workers: list[Worker] = []
         self._current_serial: str | None = None
+        self._current_fb_serial: str | None = None
 
         root = QWidget()
         self.setCentralWidget(root)
@@ -94,6 +95,18 @@ class MainWindow(QMainWindow):
         self.device_state = QLabel("No device")
         self.device_state.setObjectName("StatusBad")
         v.addWidget(self.device_state)
+
+        # Fastboot devices are enumerated separately from ADB; keep a distinct
+        # target so flash/erase actions are scoped to the right handset.
+        self.fb_combo = QComboBox()
+        self.fb_combo.currentIndexChanged.connect(self._on_fb_changed)
+        v.addWidget(QLabel("Fastboot device:"))
+        v.addWidget(self.fb_combo)
+
+        self.fb_state = QLabel("No fastboot device")
+        self.fb_state.setObjectName("StatusBad")
+        self.fb_state.setStyleSheet("color:#e5484d;font-weight:700;")
+        v.addWidget(self.fb_state)
 
         # Dial codes reference (scrollable).
         v.addWidget(self._section_label("Diagnostic Dial Codes"))
@@ -314,11 +327,31 @@ class MainWindow(QMainWindow):
                         busy_msg="Scanning Fastboot...")
 
     def _show_fastboot(self, devices):
+        self.fb_combo.blockSignals(True)
+        self.fb_combo.clear()
         if not devices:
+            self.fb_combo.blockSignals(False)
+            self._current_fb_serial = None
+            self.fb_state.setText("No fastboot device")
+            self.fb_state.setStyleSheet("color:#e5484d;font-weight:700;")
             self.log("No fastboot devices found.")
             return
         for d in devices:
+            self.fb_combo.addItem(f"{d.serial}  [{d.state}]", d.serial)
             self.log(f"Fastboot: {d.serial} [{d.state}]")
+        self.fb_combo.blockSignals(False)
+        self._on_fb_changed(0)
+
+    def _on_fb_changed(self, _idx):
+        serial = self.fb_combo.currentData()
+        self._current_fb_serial = serial
+        if serial:
+            self.fb_state.setText(f"Fastboot target: {serial}")
+            self.fb_state.setStyleSheet("color:#2fb37a;font-weight:700;")
+
+    def _fb_serial(self) -> str | None:
+        """Selected fastboot serial, or None to let the CLI pick a lone device."""
+        return self._current_fb_serial
 
     def scan_ports(self):
         if not ports.pyserial_available():
@@ -337,8 +370,16 @@ class MainWindow(QMainWindow):
             self.log(f"Port {p.device}: {p.description}{tag}")
 
     def stop_servers(self):
-        self.log("Stopping adb server / cancelling...")
-        self._run_async(adb.kill_server, on_done=lambda r: self.log("adb server stopped."))
+        # Actually terminate any in-flight tool process (flash/boot/sideload),
+        # not just the adb server, so STOP means STOP.
+        killed = runner.cancel_all()
+        if killed:
+            self.log(f"STOP: terminated {killed} running operation(s).")
+        else:
+            self.log("STOP: no operation was running.")
+        self._run_async(adb.kill_server,
+                        on_done=lambda r: self.log("adb server stopped."),
+                        busy_msg="Stopping adb server...")
 
     # --------------------------------------------------------- device actions
     def read_info_adb(self):
@@ -357,7 +398,8 @@ class MainWindow(QMainWindow):
 
     def read_fastboot_vars(self):
         self.log("Reading fastboot variables...")
-        self._run_async(fastboot.getvar_all, on_done=lambda r: self.log(r.text),
+        self._run_async(fastboot.getvar_all, self._fb_serial(),
+                        on_done=lambda r: self.log(r.text),
                         busy_msg="Reading fastboot vars...")
 
     def logcat_dump(self):
@@ -414,8 +456,9 @@ class MainWindow(QMainWindow):
         if not self._confirm("Confirm flash",
                              f"Flash '{img}' to partition '{part}'?\nThis can brick the device."):
             return
-        self.log(f"fastboot flash {part} {os.path.basename(img)} ...")
-        self._run_async(fastboot.flash, part.strip(), img,
+        self.log(f"fastboot flash {part} {os.path.basename(img)} "
+                 f"(target: {self._fb_serial() or 'auto'}) ...")
+        self._run_async(fastboot.flash, part.strip(), img, self._fb_serial(),
                         on_done=lambda r: self.log(r.text),
                         busy_msg="Flashing...")
 
@@ -424,7 +467,7 @@ class MainWindow(QMainWindow):
                                              "Images (*.img);;All (*)")
         if not img:
             return
-        self._run_async(fastboot.boot_image, img,
+        self._run_async(fastboot.boot_image, img, self._fb_serial(),
                         on_done=lambda r: self.log(r.text), busy_msg="Booting image...")
 
     def erase_partition(self):
@@ -433,14 +476,14 @@ class MainWindow(QMainWindow):
             return
         if not self._confirm("Confirm erase", f"Erase partition '{part}'? This is destructive."):
             return
-        self._run_async(fastboot.erase, part.strip(),
+        self._run_async(fastboot.erase, part.strip(), self._fb_serial(),
                         on_done=lambda r: self.log(r.text), busy_msg="Erasing...")
 
     def set_active_slot(self):
         slot, ok = QInputDialog.getItem(self, "Set active slot", "Slot:", ["a", "b"], 0, False)
         if not ok:
             return
-        self._run_async(fastboot.set_active, slot,
+        self._run_async(fastboot.set_active, slot, self._fb_serial(),
                         on_done=lambda r: self.log(r.text), busy_msg="Setting slot...")
 
     def sideload_zip(self):
@@ -471,14 +514,14 @@ class MainWindow(QMainWindow):
             "OEM unlock ERASES ALL DATA and must be confirmed on the device.\n"
             "Enable 'OEM unlocking' in Developer Options first. Continue?"):
             return
-        self._run_async(fastboot.unlock_bootloader,
+        self._run_async(fastboot.unlock_bootloader, self._fb_serial(),
                         on_done=lambda r: self.log(r.text), busy_msg="Unlocking bootloader...")
 
     def lock_bl(self):
         if not self._confirm("Lock bootloader",
                              "Re-lock bootloader? Only do this with stock firmware flashed."):
             return
-        self._run_async(fastboot.lock_bootloader,
+        self._run_async(fastboot.lock_bootloader, self._fb_serial(),
                         on_done=lambda r: self.log(r.text), busy_msg="Locking bootloader...")
 
     def factory_reset(self):
