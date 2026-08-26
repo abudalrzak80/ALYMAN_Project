@@ -4,3 +4,7 @@ platform-tools/adb*
 platform-tools/fastboot*
 platform-tools/*.dll
 *.log
+# PyInstaller build artifacts
+build/
+dist/
+*.egg-info/

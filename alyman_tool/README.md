@@ -52,6 +52,37 @@ https://developer.android.com/tools/releases/platform-tools
 
 ---
 
+## 📦 بناء ملف تنفيذي (.exe) — Build a standalone executable
+
+الأداة جاهزة للتحويل إلى ملف تشغيلي واحد عبر **PyInstaller**.
+
+> ملاحظة: PyInstaller يبني لنظام التشغيل الذي يعمل عليه. لإنتاج **`.exe` لويندوز
+> شغّل `build.bat` على جهاز ويندوز** (أو عبر Wine). على Linux/macOS يُنتج ملفًا
+> تنفيذيًا لنفس النظام.
+
+**ويندوز:**
+```bat
+build.bat
+```
+**Linux / macOS:**
+```bash
+./build.sh
+```
+أو يدويًا:
+```bash
+pip install pyinstaller
+pyinstaller alyman.spec
+```
+
+الناتج:
+- ويندوز → `dist\ALYMAN_Service_Tool.exe`
+- Linux/macOS → `dist/ALYMAN_Service_Tool`
+
+بعد البناء ضع `adb`/`fastboot` (وملفات DLL على ويندوز) في مجلد `platform-tools`
+**بجانب الملف التنفيذي**، أو أبقِها على PATH — الأداة تبحث في مكان الـ exe نفسه.
+
+---
+
 ## 🗂 البنية (Project structure)
 
 ```
@@ -59,6 +90,9 @@ alyman_tool/
 ├── main.py               # نقطة التشغيل
 ├── requirements.txt
 ├── run.bat / run.sh      # مشغّلات
+├── build.bat / build.sh  # بناء ملف تنفيذي (.exe)
+├── alyman.spec           # إعداد PyInstaller
+├── assets/app.ico        # أيقونة التطبيق
 ├── platform-tools/       # ضع adb/fastboot هنا
 ├── core/                 # المنطق الحقيقي (backend)
 │   ├── runner.py         # تنفيذ الأوامر وإيجاد adb/fastboot

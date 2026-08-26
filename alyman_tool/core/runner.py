@@ -19,7 +19,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-APP_DIR = Path(__file__).resolve().parent.parent
+# When frozen by PyInstaller, __file__ lives in a temp extraction dir, so the
+# app's real location (where a user drops platform-tools next to the .exe) is
+# the executable's own folder. Otherwise use the source tree root.
+if getattr(sys, "frozen", False):
+    APP_DIR = Path(sys.executable).resolve().parent
+else:
+    APP_DIR = Path(__file__).resolve().parent.parent
 BUNDLED_TOOLS = APP_DIR / "platform-tools"
 
 # Live subprocesses, so cancel_all() can terminate an operation in progress.

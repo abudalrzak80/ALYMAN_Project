@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 def main() -> int:
     try:
         from PyQt5.QtWidgets import QApplication
+        from PyQt5.QtGui import QIcon
     except ImportError:
         print("PyQt5 is required. Install it with:  pip install -r requirements.txt")
         return 1
@@ -24,6 +25,13 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName("ALYMAN Service Tool")
+
+    # App icon (also embedded into the .exe via the PyInstaller spec).
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    icon_path = os.path.join(base, "assets", "app.ico")
+    if os.path.exists(icon_path):
+        app.setWindowIcon(QIcon(icon_path))
+
     win = MainWindow()
     win.show()
     return app.exec_()
