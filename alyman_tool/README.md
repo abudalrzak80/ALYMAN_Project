@@ -60,7 +60,13 @@ https://developer.android.com/tools/releases/platform-tools
 > شغّل `build.bat` على جهاز ويندوز** (أو عبر Wine). على Linux/macOS يُنتج ملفًا
 > تنفيذيًا لنفس النظام.
 
-**ويندوز:**
+### أسهل طريقة: تحميل الـ exe جاهزًا (بدون تثبيت أي شيء)
+كل دفعة إلى GitHub تبني نسخة ويندوز تلقائيًا. لتحميلها:
+1. افتح تبويب **Actions** في المستودع على GitHub.
+2. اختر آخر تشغيل ناجح لـ **Build Windows EXE**.
+3. من قسم **Artifacts** حمّل `ALYMAN_Service_Tool-windows` (يحتوي `ALYMAN_Service_Tool.exe`).
+
+### أو البناء محليًا على ويندوز:
 ```bat
 build.bat
 ```
