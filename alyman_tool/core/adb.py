@@ -24,13 +24,9 @@ def kill_server():
     return run("adb", ["kill-server"], timeout=20)
 
 
-def list_devices() -> list[AdbDevice]:
-    """Parse `adb devices -l` into structured device records."""
-    res = run("adb", ["devices", "-l"], timeout=20)
+def _parse_devices(stdout: str) -> list[AdbDevice]:
     devices: list[AdbDevice] = []
-    if not res.ok:
-        return devices
-    for line in res.stdout.splitlines():
+    for line in stdout.splitlines():
         line = line.strip()
         if not line or line.startswith("List of devices"):
             continue
@@ -44,6 +40,27 @@ def list_devices() -> list[AdbDevice]:
                 model = token.split(":", 1)[1]
         devices.append(AdbDevice(serial=serial, state=state, model=model))
     return devices
+
+
+def list_devices() -> list[AdbDevice]:
+    """Parse `adb devices -l` into structured device records."""
+    res = run("adb", ["devices", "-l"], timeout=20)
+    return _parse_devices(res.stdout) if res.ok else []
+
+
+def scan() -> dict:
+    """Scan for devices, returning parsed devices plus the raw adb output.
+
+    The raw text lets the UI show exactly what adb saw (e.g. 'unauthorized',
+    'offline', or nothing at all) so the tech can diagnose connection issues.
+    """
+    start_server()
+    res = run("adb", ["devices", "-l"], timeout=20)
+    return {
+        "devices": _parse_devices(res.stdout) if res.ok else [],
+        "raw": res.text,
+        "ok": res.ok,
+    }
 
 
 def getprop(serial: str, prop: str) -> str:

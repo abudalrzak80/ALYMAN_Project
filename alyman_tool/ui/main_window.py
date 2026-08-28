@@ -289,11 +289,13 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ scan actions
     def scan_adb(self):
         self.log("Scanning ADB devices...")
-        adb.start_server()
-        self._run_async(adb.list_devices, on_done=self._populate_devices,
+        self._run_async(adb.scan, on_done=self._populate_devices,
                         busy_msg="Scanning ADB...")
 
-    def _populate_devices(self, devices):
+    def _populate_devices(self, result):
+        # result is a dict from adb.scan(): {devices, raw, ok}
+        devices = result["devices"] if isinstance(result, dict) else result
+        raw = result.get("raw", "") if isinstance(result, dict) else ""
         self.device_combo.blockSignals(True)
         self.device_combo.clear()
         if not devices:
@@ -303,6 +305,9 @@ class MainWindow(QMainWindow):
             self.device_state.setStyleSheet("color:#e5484d;font-weight:700;")
             self._current_serial = None
             self.log("No ADB devices found.")
+            if raw:
+                self.log("adb output:\n" + raw)
+            self._log_no_device_help()
             return
         for d in devices:
             label = f"{d.serial}  [{d.state}]"
@@ -312,6 +317,26 @@ class MainWindow(QMainWindow):
         self.device_combo.blockSignals(False)
         self._on_device_changed(0)
         self.log(f"Found {len(devices)} device(s).")
+        # Warn about states that block operations.
+        for d in devices:
+            if d.state == "unauthorized":
+                self.log(f"⚠ {d.serial} is UNAUTHORIZED — on the phone tap "
+                         "'Allow USB debugging' (tick 'Always allow'), then Scan again.")
+            elif d.state == "offline":
+                self.log(f"⚠ {d.serial} is OFFLINE — unplug/replug the cable or "
+                         "toggle USB debugging, then Scan again.")
+
+    def _log_no_device_help(self):
+        self.log(
+            "No phone detected. Checklist:\n"
+            "  1) Enable Developer Options: Settings > About > tap 'Build number' 7x.\n"
+            "  2) Turn ON 'USB debugging' in Developer Options.\n"
+            "  3) Set USB mode to 'File Transfer / MTP' (not 'Charging only').\n"
+            "  4) Tap 'Allow' on the 'Allow USB debugging?' prompt on the phone.\n"
+            "  5) Install the OEM/Google USB driver on Windows (most common cause).\n"
+            "  6) Try a genuine data cable and a different USB port.\n"
+            "Then click 'Scan ADB' again. For bootloader/EDL states use 'Scan Fastboot' / 'Scan PORT'."
+        )
 
     def _on_device_changed(self, _idx):
         serial = self.device_combo.currentData()
