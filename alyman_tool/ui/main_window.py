@@ -308,6 +308,11 @@ class MainWindow(QMainWindow):
             if raw:
                 self.log("adb output:\n" + raw)
             self._log_no_device_help()
+            # The phone may be in a non-ADB mode (Fastboot / diagnostic COM /
+            # EDL). Auto-scan those so it is detected whatever mode it is in.
+            self.log("Auto-checking Fastboot and serial ports ...")
+            self.scan_fastboot()
+            self.scan_ports()
             return
         for d in devices:
             label = f"{d.serial}  [{d.state}]"

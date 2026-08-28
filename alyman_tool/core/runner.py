@@ -94,6 +94,7 @@ def run(name: str, args: list[str], timeout: int = 60) -> CmdResult:
     try:
         proc = subprocess.Popen(
             cmd,
+            stdin=subprocess.DEVNULL,   # windowed (no-console) exe has no valid stdin
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
