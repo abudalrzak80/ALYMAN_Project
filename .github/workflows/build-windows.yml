@@ -2,8 +2,10 @@ name: Build Windows EXE
 
 # Builds ALYMAN Service Tool into a Windows .exe on a real Windows runner.
 # - Every push: uploads the .exe as a workflow artifact (needs GitHub login to download).
-# - Every version tag (v*): also publishes a GitHub Release with the .exe attached,
-#   which gives a permanent PUBLIC direct-download link (no login required).
+# - On a version tag (v*) OR a manual run: publishes a GitHub Release with the .exe
+#   attached, giving a permanent PUBLIC direct-download link (no login required).
+#   The Release (and its tag) are created server-side by the runner's token, so no
+#   local tag push is needed.
 
 on:
   push:
@@ -12,10 +14,15 @@ on:
       - main
     tags:
       - "v*"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v1.0.0)"
+        default: "v1.0.0"
+        required: true
 
 permissions:
-  contents: write   # needed to create a Release
+  contents: write   # needed to create a Release and its tag
 
 jobs:
   build:
@@ -49,14 +56,24 @@ jobs:
           path: alyman_tool/dist/ALYMAN_Service_Tool.exe
           if-no-files-found: error
 
-      - name: Publish Release (on version tag)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish Release (public direct download)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            "dist/ALYMAN_Service_Tool.exe" \
-            --title "ALYMAN Service Tool ${GITHUB_REF_NAME}" \
-            --notes "Windows executable. Download ALYMAN_Service_Tool.exe below, then place adb.exe/fastboot.exe in a 'platform-tools' folder next to it (or on PATH)." \
-            --repo "${GITHUB_REPOSITORY}"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "Publishing release: $TAG"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/ALYMAN_Service_Tool.exe" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "dist/ALYMAN_Service_Tool.exe" \
+              --target "$GITHUB_SHA" \
+              --title "ALYMAN Service Tool $TAG" \
+              --notes "Windows executable. Download ALYMAN_Service_Tool.exe below, then place adb.exe/fastboot.exe in a 'platform-tools' folder next to it (or on PATH)." \
+              --repo "$GITHUB_REPOSITORY"
+          fi
