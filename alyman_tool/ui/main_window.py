@@ -288,7 +288,7 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ scan actions
     def scan_adb(self):
-        self.log("Scanning ADB devices...")
+        self.log("Scanning ADB devices (resetting adb server)...")
         self._run_async(adb.scan, on_done=self._populate_devices,
                         busy_msg="Scanning ADB...")
 
@@ -296,6 +296,8 @@ class MainWindow(QMainWindow):
         # result is a dict from adb.scan(): {devices, raw, ok}
         devices = result["devices"] if isinstance(result, dict) else result
         raw = result.get("raw", "") if isinstance(result, dict) else ""
+        if isinstance(result, dict) and result.get("adb_version"):
+            self.log(f"Using {result['adb_version']}")
         self.device_combo.blockSignals(True)
         self.device_combo.clear()
         if not devices:
@@ -340,6 +342,8 @@ class MainWindow(QMainWindow):
             "  4) Tap 'Allow' on the 'Allow USB debugging?' prompt on the phone.\n"
             "  5) Install the OEM/Google USB driver on Windows (most common cause).\n"
             "  6) Try a genuine data cable and a different USB port.\n"
+            "  7) Close other phone tools (DFT Pro, MiFlash, etc.) — they run their\n"
+            "     own adb server on port 5037 and can hide the phone from this tool.\n"
             "Then click 'Scan ADB' again. For bootloader/EDL states use 'Scan Fastboot' / 'Scan PORT'."
         )
 

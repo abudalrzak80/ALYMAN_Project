@@ -1,6 +1,7 @@
 """Real ADB operations built on top of runner.run('adb', ...)."""
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from .runner import run, tool_available
 
@@ -14,6 +15,11 @@ class AdbDevice:
 
 def available() -> bool:
     return tool_available("adb")
+
+
+def version() -> str:
+    res = run("adb", ["version"], timeout=15)
+    return res.stdout.strip().splitlines()[0] if res.ok and res.stdout.strip() else ""
 
 
 def start_server():
@@ -48,18 +54,37 @@ def list_devices() -> list[AdbDevice]:
     return _parse_devices(res.stdout) if res.ok else []
 
 
-def scan() -> dict:
+def scan(reset_server: bool = True) -> dict:
     """Scan for devices, returning parsed devices plus the raw adb output.
 
+    Resets the adb server first (kill + start) to clear a stale or
+    version-mismatched server left by another tool (e.g. DFT Pro) holding
+    port 5037 — a common reason a connected phone is not seen. Then polls a
+    few times, since a device can briefly appear 'offline' right after the
+    server starts before becoming ready.
+
     The raw text lets the UI show exactly what adb saw (e.g. 'unauthorized',
-    'offline', or nothing at all) so the tech can diagnose connection issues.
+    'offline', or nothing) so the tech can diagnose connection issues.
     """
+    if reset_server:
+        kill_server()
     start_server()
-    res = run("adb", ["devices", "-l"], timeout=20)
+
+    devices: list[AdbDevice] = []
+    raw = ""
+    for attempt in range(4):
+        res = run("adb", ["devices", "-l"], timeout=20)
+        raw = res.text
+        devices = _parse_devices(res.stdout) if res.ok else []
+        if any(d.state == "device" for d in devices):
+            break
+        # A device present but 'offline'/'unauthorized', or none yet: wait & retry.
+        time.sleep(1.0)
     return {
-        "devices": _parse_devices(res.stdout) if res.ok else [],
-        "raw": res.text,
-        "ok": res.ok,
+        "devices": devices,
+        "raw": raw,
+        "ok": bool(devices),
+        "adb_version": version(),
     }
 
 
